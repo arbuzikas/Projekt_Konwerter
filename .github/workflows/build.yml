@@ -1,0 +1,39 @@
+name: Automatyczne Budowanie Pliku EXE
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  schedule:
+    - cron: '0 12 * * 0' # Automatycznie raz w tygodniu (w niedzielę o 12:00)
+  workflow_dispatch: # Pozwala na ręczne uruchomienie przez użytkownika
+
+jobs:
+  build:
+    runs-on: windows-latest # Najnowszy dostępny serwer Windows
+
+    steps:
+    - name: Pobranie kodu repozytorium
+      uses: actions/checkout@v3
+
+    - name: Konfiguracja Pythona
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.10'
+
+    - name: Instalacja potrzebnych komponentów
+      shell: powershell
+      run: |
+        ./installResources.ps1
+
+    - name: Budowanie pliku wykonywalnego za pomocą PyInstaller
+      shell: powershell
+      run: |
+        pyinstaller --onefile --noconsole project.py
+
+    - name: Przesłanie utworzonego pliku .exe jako artefakt
+      uses: actions/upload-artifact@v3
+      with:
+        name: Konwerter-Danych-EXE
+        path: dist/project.exe
