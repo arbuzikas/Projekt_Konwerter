@@ -1,9 +1,12 @@
 import sys
 import os
 import json
+import yaml  # Import biblioteki do obsługi YAML (zainstalowanej w Task 0)
+
+# FUNKCJE DLA FORMATU JSON (Task 2 & Task 3)
+
 
 def load_json(filepath):
-    """Task 2: Wczytywanie z pliku JSON i weryfikacja poprawności składni"""
     try:
         with open(filepath, 'r', encoding='utf-8') as f:
             return json.load(f)
@@ -13,7 +16,6 @@ def load_json(filepath):
         raise IOError(f"Nie można otworzyć pliku: {e}")
 
 def save_json(data, filepath):
-    """Task 3: Zapis danych do pliku w formacie JSON"""
     try:
         with open(filepath, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=4, ensure_ascii=False)
@@ -21,7 +23,27 @@ def save_json(data, filepath):
     except Exception as e:
         raise IOError(f"Błąd zapisu pliku JSON: {e}")
 
-# GLOWNA LOGIKA KONWERSJI
+# FUNKCJE DLA FORMATU YAML (Task 4 & Task 5)
+def load_yaml(filepath):
+    """Task 4: Wczytywanie z pliku YAML i weryfikacja poprawności składni"""
+    try:
+        with open(filepath, 'r', encoding='utf-8') as f:
+            return yaml.safe_load(f)
+    except yaml.YAMLError as e:
+        raise ValueError(f"Błąd składni w pliku YAML: {e}")
+    except Exception as e:
+        raise IOError(f"Nie można otworzyć pliku: {e}")
+
+def save_yaml(data, filepath):
+    """Task 5: Zapis danych do pliku w formacie YAML"""
+    try:
+        with open(filepath, 'w', encoding='utf-8') as f:
+            yaml.safe_dump(data, f, allow_unicode=True, default_flow_style=False)
+        print(f"Zapisano plik: {filepath}")
+    except Exception as e:
+        raise IOError(f"Błąd zapisu pliku YAML: {e}")
+
+# GŁOWNA LOGIKA KONWERSJI
 def convert_files(input_path, output_path):
     if not os.path.exists(input_path):
         print(f"Błąd: Plik wejściowy '{input_path}' nie istnieje!")
@@ -30,18 +52,23 @@ def convert_files(input_path, output_path):
     ext_in = os.path.splitext(input_path)[1].lower()
     ext_out = os.path.splitext(output_path)[1].lower()
 
-    #obslugujemy .json
     try:
+        # Rozbudowane wczytywanie (JSON / YAML) (Task 2 & Task 4)
         if ext_in == '.json':
             data = load_json(input_path)
+        elif ext_in in ['.yml', '.yaml']:
+            data = load_yaml(input_path)
         else:
-            print(f"Format wejściowy {ext_in} nie jest jeszcze obsługiwany.")
+            print(f"Format wejściowy {ext_in} nie jest obsługiwany.")
             return
 
+        # Rozbudowany zapis (JSON / YAML) (Task 3 & Task 5)
         if ext_out == '.json':
             save_json(data, output_path)
+        elif ext_out in ['.yml', '.yaml']:
+            save_yaml(data, output_path)
         else:
-            print(f"Format wyjściowy {ext_out} nie jest jeszcze obsługiwany.")
+            print(f"Format wyjściowy {ext_out} nie jest obsługiwany.")
             return
 
     except Exception as e:
@@ -49,8 +76,6 @@ def convert_files(input_path, output_path):
 
 # PUNKT WEJŚCIA - PARSOWANIE ARGUMENTÓW (Task 1)
 if __name__ == '__main__':
-    # Sprawdzamy czy użytkownik podał odpowiednią ilość argumentów (Task 1)
-    # sys.argv[1] to pathFile1, sys.argv[2] to pathFile2
     if len(sys.argv) > 1:
         if len(sys.argv) == 3:
             path1 = sys.argv[1]
@@ -59,5 +84,4 @@ if __name__ == '__main__':
         else:
             print("Błąd! Prawidłowe użycie: program.exe pathFile1.x pathFile2.y")
     else:
-        # Miejsce na UI, które dodamy w Task 8
         print("Uruchomiono program bez argumentów. (Tu w przyszłości pojawi się UI)")
