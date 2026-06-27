@@ -2,8 +2,10 @@ import sys
 import os
 import json
 import yaml
-import xml.etree.ElementTree as ET  # Wbudowana biblioteka do obsługi XML (Task 6)
-from xml.dom import minidom  # Służy do ładnego formatowania wcięć w XML (Task 7)
+import xml.etree.ElementTree as ET
+from xml.dom import minidom
+from PyQt5.QtWidgets import QApplication, QMainWindow, QPushButton, QVBoxLayout, QHBoxLayout, QWidget, QFileDialog, QLabel, QTextEdit
+from PyQt5.QtCore import QThread, pyqtSignal
 
 # ==========================================
 # FUNKCJE DLA FORMATU JSON (Task 2 & Task 3)
@@ -22,7 +24,6 @@ def save_json(data, filepath):
     try:
         with open(filepath, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=4, ensure_ascii=False)
-        print(f"Zapisano plik: {filepath}")
     except Exception as e:
         raise IOError(f"Błąd zapisu pliku JSON: {e}")
 
@@ -43,7 +44,6 @@ def save_yaml(data, filepath):
     try:
         with open(filepath, 'w', encoding='utf-8') as f:
             yaml.safe_dump(data, f, allow_unicode=True, default_flow_style=False)
-        print(f"Zapisano plik: {filepath}")
     except Exception as e:
         raise IOError(f"Błąd zapisu pliku YAML: {e}")
 
@@ -52,7 +52,6 @@ def save_yaml(data, filepath):
 # ==========================================
 
 def xml_element_to_dict(element):
-    """Funkcja pomocnicza zamieniająca strukturę XML na słownik Pythona"""
     if len(element) == 0:
         return element.text
     d = {}
@@ -67,7 +66,6 @@ def xml_element_to_dict(element):
     return d
 
 def dict_to_xml_element(tag, d):
-    """Funkcja pomocnicza zamieniająca słownik Pythona na strukturę XML"""
     elem = ET.Element(tag)
     if isinstance(d, dict):
         for key, val in d.items():
@@ -82,7 +80,6 @@ def dict_to_xml_element(tag, d):
     return elem
 
 def load_xml(filepath):
-    """Task 6: Wczytywanie z pliku XML i weryfikacja poprawności składni"""
     try:
         tree = ET.parse(filepath)
         root = tree.getroot()
@@ -93,71 +90,162 @@ def load_xml(filepath):
         raise IOError(f"Nie można otworzyć pliku: {e}")
 
 def save_xml(data, filepath):
-    """Task 7: Zapis danych do pliku w formacie XML"""
     try:
-        # Ustalamy główny znacznik (root tag) pliku XML
         root_key = list(data.keys())[0] if data else "root"
         root_elem = dict_to_xml_element(root_key, data[root_key])
-        
-        # Ładne formatowanie dokumentu XML
         xml_str = ET.tostring(root_elem, encoding='utf-8')
         parsed_str = minidom.parseString(xml_str).toprettyxml(indent="  ")
-        
         with open(filepath, 'w', encoding='utf-8') as f:
             f.write(parsed_str)
-        print(f"Zapisano plik: {filepath}")
     except Exception as e:
         raise IOError(f"Błąd zapisu pliku XML: {e}")
 
 # ==========================================
-# GŁÓWNA LOGIKA KONWERSJI
+# LOGIKA STEROWANIA KONWERSJĄ
 # ==========================================
 
 def convert_files(input_path, output_path):
     if not os.path.exists(input_path):
-        print(f"Błąd: Plik wejściowy '{input_path}' nie istnieje!")
-        return
+        raise FileNotFoundError(f"Plik wejściowy nie istnieje: {input_path}")
 
     ext_in = os.path.splitext(input_path)[1].lower()
     ext_out = os.path.splitext(output_path)[1].lower()
 
-    try:
-        # Wczytywanie danych (JSON / YAML / XML)
-        if ext_in == '.json':
-            data = load_json(input_path)
-        elif ext_in in ['.yml', '.yaml']:
-            data = load_yaml(input_path)
-        elif ext_in == '.xml':
-            data = load_xml(input_path)
-        else:
-            print(f"Format wejściowy {ext_in} nie jest obsługiwany.")
-            return
+    if ext_in == '.json':
+        data = load_json(input_path)
+    elif ext_in in ['.yml', '.yaml']:
+        data = load_yaml(input_path)
+    elif ext_in == '.xml':
+        data = load_xml(input_path)
+    else:
+        raise ValueError(f"Nieobsługiwany format wejściowy: {ext_in}")
 
-        # Zapisywanie danych (JSON / YAML / XML)
-        if ext_out == '.json':
-            save_json(data, output_path)
-        elif ext_out in ['.yml', '.yaml']:
-            save_yaml(data, output_path)
-        elif ext_out == '.xml':
-            save_xml(data, output_path)
-        else:
-            print(f"Format wyjściowy {ext_out} nie jest obsługiwany.")
-            return
-
-    except Exception as e:
-        print(f"Wystąpił błąd podczas konwersji: {e}")
+    if ext_out == '.json':
+        save_json(data, output_path)
+    elif ext_out in ['.yml', '.yaml']:
+        save_yaml(data, output_path)
+    elif ext_out == '.xml':
+        save_xml(data, output_path)
+    else:
+        raise ValueError(f"Nieobsługiwany format wyjściowy: {ext_out}")
 
 # ==========================================
-# PUNKT WEJŚCIA - PARSOWANIE ARGUMENTÓW (Task 1)
+# ASYNCHRONICZNE UI (Task 8 & Task 9)
+# ==========================================
+
+class ConversionThread(QThread):
+    """Task 9: Osoby wątek do asynchronicznej konwersji plików"""
+    finished_signal = pyqtSignal(bool, str)
+
+    def __init__(self, in_path, out_path):
+        super().__init__()
+        self.in_path = in_path
+        self.out_path = out_path
+
+    def run(self):
+        try:
+            convert_files(self.in_path, self.out_path)
+            self.finished_signal.emit(True, f"Sukces! Skonwertowano plik do:\n{self.out_path}")
+        except Exception as e:
+            self.finished_signal.emit(False, f"Wystąpił błąd:\n{str(e)}")
+
+class ConverterApp(QMainWindow):
+    """Task 8: Główne okno graficzne aplikacji"""
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Konwerter Danych (JSON/YAML/XML)")
+        self.setGeometry(300, 300, 550, 300)
+        self.input_file = ""
+        self.output_file = ""
+        self.init_ui()
+
+    def init_ui(self):
+        layout = QVBoxLayout()
+
+        self.label_in = QLabel("Nie wybrano pliku wejściowego")
+        btn_in = QPushButton("Wybierz plik źródłowy")
+        btn_in.clicked.connect(self.select_input)
+
+        self.label_out = QLabel("Nie wybrano miejsca zapisu")
+        btn_out = QPushButton("Wybierz docelowy format i miejsce")
+        btn_out.clicked.connect(self.select_output)
+
+        self.btn_convert = QPushButton("Rozpocznij Konwersję")
+        self.btn_convert.clicked.connect(self.start_conversion)
+        self.btn_convert.setEnabled(False)
+
+        self.status_log = QTextEdit()
+        self.status_log.setReadOnly(True)
+        self.status_log.setPlaceholderText("Status operacji...")
+
+        h_box1 = QHBoxLayout()
+        h_box1.addWidget(self.label_in, stretch=3)
+        h_box1.addWidget(btn_in, stretch=1)
+
+        h_box2 = QHBoxLayout()
+        h_box2.addWidget(self.label_out, stretch=3)
+        h_box2.addWidget(btn_out, stretch=1)
+
+        layout.addLayout(h_box1)
+        layout.addLayout(h_box2)
+        layout.addWidget(self.btn_convert)
+        layout.addWidget(self.status_log)
+
+        container = QWidget()
+        container.setLayout(layout)
+        self.setCentralWidget(container)
+
+    def select_input(self):
+        file_filter = "Obsługiwane formaty (*.json *.yml *.yaml *.xml);;JSON (*.json);;YAML (*.yml *.yaml);;XML (*.xml)"
+        self.input_file, _ = QFileDialog.getOpenFileName(self, "Otwórz plik", "", file_filter)
+        if self.input_file:
+            self.label_in.setText(os.path.basename(self.input_file))
+            self.check_ready()
+
+    def select_output(self):
+        file_filter = "JSON (*.json);;YAML (*.yml);;XML (*.xml)"
+        self.output_file, _ = QFileDialog.getSaveFileName(self, "Zapisz jako", "", file_filter)
+        if self.output_file:
+            self.label_out.setText(os.path.basename(self.output_file))
+            self.check_ready()
+
+    def check_ready(self):
+        if self.input_file and self.output_file:
+            self.btn_convert.setEnabled(True)
+
+    def start_conversion(self):
+        self.status_log.append("Konwertowanie w tle (asynchronicznie)...")
+        self.btn_convert.setEnabled(False)
+        
+        # Uruchomienie Task 9
+        self.thread = ConversionThread(self.input_file, self.output_file)
+        self.thread.finished_signal.connect(self.on_conversion_finished)
+        self.thread.start()
+
+    def on_conversion_finished(self, success, message):
+        self.status_log.append(message)
+        self.btn_convert.setEnabled(True)
+
+# ==========================================
+# URUCHOMIENIE (CLI lub GUI)
 # ==========================================
 
 if __name__ == '__main__':
+    # Jeśli podano argumenty w terminalu -> uruchom CLI (Task 1)
     if len(sys.argv) > 1:
         if len(sys.argv) == 3:
             path1 = sys.argv[1]
             path2 = sys.argv[2]
-            convert_files(path1, path2)
+            try:
+                convert_files(path1, path2)
+                print("Konwersja zakończona sukcesem.")
+            except Exception as e:
+                print(f"Błąd: {e}")
         else:
             print("Błąd! Prawidłowe użycie: program.exe pathFile1.x pathFile2.y")
     else:
-        print("Uruchomiono program bez argumentów. (Tu w przyszłości pojawi się UI)")
+        # Brak argumentów -> Uruchom interfejs okienkowy UI (Task 8)
+        app = QApplication(sys.argv)
+        window = ConverterApp()
+        window.show()
+        sys.exit(app.exec_())
