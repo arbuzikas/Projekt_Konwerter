@@ -1,0 +1,1 @@
+pip install pyyaml PyQt5 pyinstaller
